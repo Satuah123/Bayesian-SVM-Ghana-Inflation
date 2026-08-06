@@ -1,0 +1,26 @@
+# R session / workspace files
+.Rhistory
+.RData
+.Rproj.user/
+
+# renv (keep renv.lock and activate.R, ignore local library/cache)
+renv/library/
+renv/local/
+renv/cellar/
+renv/lock/
+renv/python/
+renv/sandbox/
+renv/staging/
+
+# Posit workspace metadata
+.posit/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+
+# Large or regenerable outputs (uncomment if you don't want these tracked)
+# figures/*.png
+# figures/*.pdf
+# output/
+# results/
