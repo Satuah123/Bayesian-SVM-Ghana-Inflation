@@ -1,8 +1,7 @@
-#==============================================================================
+#//==============================================================================
 # COMPONENT: scripts/18_gibbs_sampler.R
 # PURPOSE:
-# Outer Gibbs sampler for the Bayesian SV-in-Mean (SVM) model of
-# Hiraki, Chib and Omori (2024). Ties together the mixture-linearised FFBS
+# Outer Gibbs sampler for the Bayesian SV-in-Mean (SVM). Ties together the mixture-linearised FFBS
 # draw of h (08 -> 12 -> 13), the Metropolis-Hastings correction for the
 # mixture's approximation error (13b), and the exact-likelihood parameter
 # updates for beta, mu, phi, sigma (14-17) into a single iterated chain.
@@ -18,7 +17,7 @@
 #   7. phi    | h, mu, sigma2   (conjugate, truncated to (-1,1)) (16)
 #   8. sigma2 | h, mu, phi      (conjugate)         (17)
 #
-# Note on the correction step: the mixture indicators s are drawn from
+# Note on the correction step: the mixture indicators, s are drawn from
 # calculate_mixture_probabilities(y_star, h, mixture_result) using the
 # CURRENT (pre-sweep) h, inside run_kalman_filter(). FFBS then proposes h*
 # under that same s. The correction in 13b therefore compares the true vs.
@@ -30,10 +29,15 @@
 library(here)
 
 #------------------------------------------------------------------------------
-# Load all pipeline components. Each script's own demo/test section also
-# runs once here (as it does whenever sourced individually) -- this is
-# expected and mirrors the rest of the codebase's convention.
+# Load all pipeline components. Random-number generation is reset inside each
+# production chain, so any demonstration code in an upstream component cannot
+# alter the retained posterior draws.
 #------------------------------------------------------------------------------
+#safe_source(
+#  here(
+#   "scripts",
+#   "16b_sample_phi_sigma_joint.R"
+#S)
 
 safe_source <- function(path){
   tryCatch(
@@ -51,7 +55,7 @@ safe_source <- function(path){
 
 safe_source(here("scripts", "03_transform_data.R"))
 safe_source(here("scripts", "05_mixture_weights.R"))
-safe_source(here("scripts", "08_sample_mixture_indicators.R"))
+safe_source(here("scripts", "07_sample_mixture_indicators.R"))
 safe_source(here("scripts", "12_kalman_filter.R"))
 safe_source(here("scripts", "13_FFBS.R"))
 safe_source(here("scripts", "13b_mixture_correction.R"))
@@ -77,11 +81,60 @@ run_gibbs_sampler <- function(
     init_phi          = 0.95,
     init_sigma        = 0.20,
     beta_proposal_sd  = 0.15,
-    verbose_every     = 500
+    verbose_every     = 500,
+    seed              = NULL,
+
+    # Prior hyperparameters
+    mu_prior_mean     = 0,
+    mu_prior_var      = 10,
+    phi_prior_mean    = 0.95,
+    phi_prior_var     = 0.05,
+    sigma_shape_prior = 2.5,
+    sigma_scale_prior = 0.025
 ){
 
-  if(burn_in >= n_iter){
+  n_iter        <- as.integer(n_iter)
+  burn_in       <- as.integer(burn_in)
+  thin_h        <- as.integer(thin_h)
+  verbose_every <- as.integer(verbose_every)
+
+  if(is.na(n_iter) || n_iter < 2L){
+    stop("n_iter must be an integer greater than one")
+  }
+
+  if(is.na(burn_in) || burn_in < 0L || burn_in >= n_iter){
     stop("burn_in must be smaller than n_iter")
+  }
+
+  if(is.na(thin_h) || thin_h < 1L){
+    stop("thin_h must be a positive integer")
+  }
+
+  if(length(y_raw) != length(y_star) || length(y_star) < 2L){
+    stop("y_raw and y_star must have the same length and contain at least two observations")
+  }
+
+  if(any(!is.finite(y_raw)) || any(!is.finite(y_star))){
+    stop("y_raw and y_star must contain only finite values")
+  }
+
+  if(!is.finite(init_phi) || abs(init_phi) >= 1){
+    stop("init_phi must lie strictly between -1 and 1")
+  }
+
+  if(!is.finite(init_sigma) || init_sigma <= 0){
+    stop("init_sigma must be positive")
+  }
+
+  if(!is.finite(beta_proposal_sd) || beta_proposal_sd <= 0){
+    stop("beta_proposal_sd must be positive")
+  }
+
+  if(!is.null(seed)){
+    if(length(seed) != 1L || is.na(seed)){
+      stop("seed must be NULL or one non-missing integer")
+    }
+    set.seed(as.integer(seed))
   }
 
   T_months <- length(y_star)
@@ -111,7 +164,10 @@ run_gibbs_sampler <- function(
   beta_accept       <- logical(n_iter)
   correction_accept <- logical(n_iter)
 
-  h_keep_idx <- seq(1, n_iter, by = thin_h)
+  # Store latent paths only after burn-in. Parameter draws are retained at
+  # every post-burn-in iteration; thin_h applies only to the high-dimensional
+  # latent path.
+  h_keep_idx <- seq.int(burn_in + 1L, n_iter, by = thin_h)
   h_chain    <- matrix(NA_real_, nrow = length(h_keep_idx), ncol = T_months)
   h_row      <- 1
 
@@ -172,24 +228,34 @@ run_gibbs_sampler <- function(
     current_beta      <- beta_draw$beta
     beta_accept[iter] <- beta_draw$accepted
 
-    #-- 6-8. mu, phi, sigma2 | h  (conjugate) -------------------------------
+    #-- 6. mu | h, phi, sigma2 -----------------------------------------------
 
     current_mu <- sample_mu(
-      h      = h_current,
-      phi    = current_phi,
-      sigma2 = current_sigma2
+      h              = h_current,
+      phi            = current_phi,
+      sigma2         = current_sigma2,
+      mu_prior_mean  = mu_prior_mean,
+      mu_prior_var   = mu_prior_var
     )
+
+    #-- 7. phi | h, mu, sigma2 -----------------------------------------------
 
     current_phi <- sample_phi(
-      h      = h_current,
-      mu     = current_mu,
-      sigma2 = current_sigma2
+      h               = h_current,
+      mu              = current_mu,
+      sigma2          = current_sigma2,
+      phi_prior_mean  = phi_prior_mean,
+      phi_prior_var   = phi_prior_var
     )
 
+    #-- 8. sigma2 | h, mu, phi -----------------------------------------------
+
     sigma_draw <- sample_sigma(
-      h   = h_current,
-      mu  = current_mu,
-      phi = current_phi
+      h            = h_current,
+      mu           = current_mu,
+      phi          = current_phi,
+      shape_prior  = sigma_shape_prior,
+      scale_prior  = sigma_scale_prior
     )
 
     current_sigma2 <- sigma_draw$sigma2
@@ -202,7 +268,7 @@ run_gibbs_sampler <- function(
     phi_chain[iter]    <- current_phi
     sigma2_chain[iter] <- current_sigma2
 
-    if(iter %in% h_keep_idx){
+    if(h_row <= length(h_keep_idx) && iter == h_keep_idx[h_row]){
       h_chain[h_row, ] <- h_current
       h_row <- h_row + 1
     }
@@ -223,23 +289,22 @@ run_gibbs_sampler <- function(
   #----------------------------------------------------------------------
 
   keep          <- (burn_in + 1):n_iter
-  h_keep_after  <- h_keep_idx[h_keep_idx > burn_in]
-
   list(
     beta   = beta_chain[keep],
     mu     = mu_chain[keep],
     phi    = phi_chain[keep],
     sigma2 = sigma2_chain[keep],
 
-    h            = h_chain[h_keep_idx > burn_in, , drop = FALSE],
-    h_iterations = h_keep_after,
+    h            = h_chain,
+    h_iterations = h_keep_idx,
 
     beta_acceptance_rate       = mean(beta_accept[keep]),
     correction_acceptance_rate = mean(correction_accept[keep]),
 
     n_iter  = n_iter,
     burn_in = burn_in,
-    thin_h  = thin_h
+    thin_h  = thin_h,
+    seed    = if(is.null(seed)) NA_integer_ else as.integer(seed)
   )
 
 }
@@ -247,92 +312,305 @@ run_gibbs_sampler <- function(
 cat("Component 18 loaded successfully.\n")
 
 #==============================================================================
-# RUN THE DEMO SAMPLER (skipped if skip_gibbs_demo == TRUE, e.g. when this
-# file is sourced purely for run_gibbs_sampler() by another script such as
-# 19_convergence_diagnostics.R)
+# Reproducible four-chain production runner
+#
+# IMPORTANT: the fixed seeds and starting values below define the canonical
+# production run. Once the repository is released, do not change them without
+# treating the change as a new analysis version.
+#==============================================================================
+
+summarize_posterior_draws <- function(posterior_draws){
+
+  parameters <- c("beta", "mu", "phi", "sigma2")
+  missing_parameters <- setdiff(parameters, names(posterior_draws))
+
+  if(length(missing_parameters) > 0L){
+    stop("Missing posterior draws for: ", paste(missing_parameters, collapse = ", "))
+  }
+
+  do.call(
+    rbind,
+    lapply(parameters, function(parameter){
+
+      x <- posterior_draws[[parameter]]
+
+      data.frame(
+        Parameter = parameter,
+        Mean       = mean(x),
+        SD         = sd(x),
+        Median     = median(x),
+        Q2.5       = unname(quantile(x, 0.025)),
+        Q97.5      = unname(quantile(x, 0.975)),
+        row.names  = NULL
+      )
+    })
+  )
+}
+
+run_reproducible_svm <- function(
+    y_raw,
+    y_star,
+    n_iter           = 15000L,
+    burn_in          = 5000L,
+    thin_h           = 10L,
+    beta_proposal_sd = 0.15,
+    chain_seeds      = c(7364L, 17364L, 27364L, 37364L),
+    chain_initial_values = data.frame(
+      beta  = c(0.50, 1.50, 0.00, 1.00),
+      mu    = c(0.00, -1.00, 1.00, 0.50),
+      phi   = c(0.95, 0.80, 0.98, 0.60),
+      sigma = c(0.20, 0.35, 0.10, 0.50)
+    ),
+    verbose_every = 500L,
+    # Prior hyperparameters
+    mu_prior_mean     = 0,
+    mu_prior_var      = 10,
+    phi_prior_mean    = 0.95,
+    phi_prior_var     = 0.05,
+    sigma_shape_prior = 2.5,
+    sigma_scale_prior = 0.025,
+    output_dir     = here("output", "production"),
+    save_outputs   = TRUE
+){
+
+  n_chains <- length(chain_seeds)
+
+  if(n_chains < 2L){
+    stop("At least two chains are required for multi-chain convergence assessment")
+  }
+
+  if(any(is.na(chain_seeds)) || any(!is.finite(chain_seeds))){
+    stop("chain_seeds must contain finite, non-missing integers")
+  }
+
+  chain_seeds <- as.integer(chain_seeds)
+
+  if(anyDuplicated(chain_seeds)){
+    stop("Every MCMC chain must have a distinct seed")
+  }
+
+  required_initials <- c("beta", "mu", "phi", "sigma")
+  if(!all(required_initials %in% names(chain_initial_values))){
+    stop("chain_initial_values must contain beta, mu, phi and sigma columns")
+  }
+
+  if(nrow(chain_initial_values) != n_chains){
+    stop("chain_initial_values must have one row for each chain seed")
+  }
+
+  if(any(!is.finite(as.matrix(chain_initial_values[, required_initials])))){
+    stop("All chain initial values must be finite")
+  }
+
+  if(any(abs(chain_initial_values$phi) >= 1) || any(chain_initial_values$sigma <= 0)){
+    stop("Every initial phi must lie in (-1, 1) and every initial sigma must be positive")
+  }
+
+  # L'Ecuyer-CMRG is explicitly selected before the fixed chain seeds are set.
+  # Chains run sequentially so their results do not depend on task scheduling.
+  RNGkind("L'Ecuyer-CMRG")
+
+  chain_results <- vector("list", n_chains)
+  names(chain_results) <- paste0("chain", seq_len(n_chains))
+
+  for(chain_id in seq_len(n_chains)){
+
+    cat(sprintf(
+      "\n=====================================================\nRUNNING CHAIN %d OF %d | SEED = %d\n=====================================================\n",
+      chain_id, n_chains, chain_seeds[chain_id]
+    ))
+
+    init <- chain_initial_values[chain_id, , drop = FALSE]
+
+    chain_results[[chain_id]] <- run_gibbs_sampler(
+      y_raw            = y_raw,
+      y_star           = y_star,
+      n_iter           = n_iter,
+      burn_in          = burn_in,
+      thin_h           = thin_h,
+      init_beta        = init$beta,
+      init_mu          = init$mu,
+      init_phi         = init$phi,
+      init_sigma       = init$sigma,
+      beta_proposal_sd = beta_proposal_sd,
+      verbose_every    = verbose_every,
+      seed             = chain_seeds[chain_id],
+
+      mu_prior_mean     = mu_prior_mean,
+      mu_prior_var      = mu_prior_var,
+      phi_prior_mean    = phi_prior_mean,
+      phi_prior_var     = phi_prior_var,
+      sigma_shape_prior = sigma_shape_prior,
+      sigma_scale_prior = sigma_scale_prior
+    )
+  }
+
+  parameters <- c("beta", "mu", "phi", "sigma2")
+
+  posterior_draws <- setNames(
+    lapply(parameters, function(parameter){
+      unlist(
+        lapply(chain_results, function(chain) chain[[parameter]]),
+        use.names = FALSE
+      )
+    }),
+    parameters
+  )
+
+  retained_per_chain <- vapply(
+    chain_results,
+    function(chain) length(chain$beta),
+    integer(1)
+  )
+
+  if(length(unique(retained_per_chain)) != 1L){
+    stop("Chains retained different numbers of parameter draws")
+  }
+
+  posterior_summary <- summarize_posterior_draws(posterior_draws)
+
+  acceptance_summary <- data.frame(
+    Chain = seq_len(n_chains),
+    Seed  = as.integer(chain_seeds),
+    Beta_acceptance = vapply(
+      chain_results,
+      function(chain) chain$beta_acceptance_rate,
+      numeric(1)
+    ),
+    FFBS_correction_acceptance = vapply(
+      chain_results,
+      function(chain) chain$correction_acceptance_rate,
+      numeric(1)
+    )
+  )
+
+  h_all <- do.call(
+    rbind,
+    lapply(chain_results, function(chain) chain$h)
+  )
+
+  latent_summary <- data.frame(
+    Time   = seq_len(ncol(h_all)),
+    Mean   = colMeans(h_all),
+    Median = apply(h_all, 2L, median),
+    Q2.5   = apply(h_all, 2L, quantile, probs = 0.025),
+    Q97.5  = apply(h_all, 2L, quantile, probs = 0.975)
+  )
+
+  run_config <- list(
+    rng_kind            = RNGkind(),
+    n_chains            = n_chains,
+    n_iter              = as.integer(n_iter),
+    burn_in             = as.integer(burn_in),
+    retained_per_chain  = retained_per_chain,
+    total_retained      = sum(retained_per_chain),
+    thin_h              = as.integer(thin_h),
+    beta_proposal_sd    = beta_proposal_sd,
+    chain_seeds         = as.integer(chain_seeds),
+    chain_initial_values = chain_initial_values,
+
+    priors = list(
+      mu = list(
+        mean = mu_prior_mean,
+        variance = mu_prior_var
+      ),
+      phi = list(
+        mean = phi_prior_mean,
+        variance = phi_prior_var,
+        restriction = "(-1, 1)"
+      ),
+      sigma2 = list(
+        shape = sigma_shape_prior,
+        scale = sigma_scale_prior
+      )
+    )
+  )
+
+  final_fit <- list(
+    chain_results      = chain_results,
+    posterior_draws    = posterior_draws,
+    posterior_summary  = posterior_summary,
+    acceptance_summary = acceptance_summary,
+    latent_summary     = latent_summary,
+    run_config         = run_config,
+    session_info       = sessionInfo()
+  )
+
+  cat("\n=====================================================\n")
+  cat("POOLED FOUR-CHAIN POSTERIOR SUMMARY\n")
+  cat("=====================================================\n")
+  cat("Retained draws per chain :", retained_per_chain[1L], "\n")
+  cat("Total pooled draws       :", sum(retained_per_chain), "\n\n")
+  print(transform(
+    posterior_summary,
+    Mean   = round(Mean, 4),
+    SD     = round(SD, 4),
+    Median = round(Median, 4),
+    Q2.5   = round(Q2.5, 4),
+    Q97.5  = round(Q97.5, 4)
+  ), row.names = FALSE)
+
+  if(isTRUE(save_outputs)){
+
+    dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+    for(chain_id in seq_len(n_chains)){
+      saveRDS(
+        chain_results[[chain_id]],
+        file.path(output_dir, sprintf("chain_%02d.rds", chain_id))
+      )
+    }
+
+    saveRDS(final_fit, file.path(output_dir, "final_fit.rds"))
+    saveRDS(posterior_summary, file.path(output_dir, "posterior_summary.rds"))
+
+    write.csv(
+      posterior_summary,
+      file.path(output_dir, "posterior_summary.csv"),
+      row.names = FALSE
+    )
+
+    write.csv(
+      acceptance_summary,
+      file.path(output_dir, "acceptance_summary.csv"),
+      row.names = FALSE
+    )
+
+    write.csv(
+      latent_summary,
+      file.path(output_dir, "latent_state_summary.csv"),
+      row.names = FALSE
+    )
+
+    writeLines(
+      capture.output(sessionInfo()),
+      file.path(output_dir, "sessionInfo.txt")
+    )
+
+    cat("\nCanonical results saved to:", normalizePath(output_dir), "\n")
+  }
+
+  final_fit
+}
+
+#==============================================================================
+# Production execution
+#
+# Set skip_gibbs_demo <- TRUE before sourcing this file when another script
+# needs only the function definitions. Otherwise, sourcing this file performs
+# the complete deterministic four-chain analysis.
 #==============================================================================
 
 if(!exists("skip_gibbs_demo") || isFALSE(skip_gibbs_demo)){
 
-#==============================================================================
-  # RUN THE SAMPLER
-  #==============================================================================
-  
-  set.seed(7364)
-  
-  gibbs_result <- run_gibbs_sampler(
-    y_raw   = y_raw,
-    y_star  = y_star,
-    n_iter  = 5000,
-    burn_in = 1000,
-    thin_h  = 10
+  final_fit <- run_reproducible_svm(
+    y_raw  = y_raw,
+    y_star = y_star
   )
-  
-  #==============================================================================
-  # DIAGNOSTICS
-  #==============================================================================
-  
-  cat("\n=====================================================\n")
-  cat("GIBBS SAMPLER SUMMARY\n")
-  cat("=====================================================\n")
-  
-  cat("Iterations retained (post burn-in) :", length(gibbs_result$beta), "\n")
-  cat("Beta acceptance rate               :", round(gibbs_result$beta_acceptance_rate, 3), "\n")
-  cat("FFBS correction acceptance rate    :", round(gibbs_result$correction_acceptance_rate, 3), "\n\n")
-  
-  posterior_summary <- data.frame(
-    Parameter = c("beta", "mu", "phi", "sigma2"),
-    Mean = c(
-      mean(gibbs_result$beta), mean(gibbs_result$mu),
-      mean(gibbs_result$phi),  mean(gibbs_result$sigma2)
-    ),
-    SD = c(
-      sd(gibbs_result$beta), sd(gibbs_result$mu),
-      sd(gibbs_result$phi),  sd(gibbs_result$sigma2)
-    ),
-    Q2.5 = c(
-      quantile(gibbs_result$beta,   0.025), quantile(gibbs_result$mu,     0.025),
-      quantile(gibbs_result$phi,    0.025), quantile(gibbs_result$sigma2, 0.025)
-    ),
-    Q97.5 = c(
-      quantile(gibbs_result$beta,   0.975), quantile(gibbs_result$mu,     0.975),
-      quantile(gibbs_result$phi,    0.975), quantile(gibbs_result$sigma2, 0.975)
-    )
-  )
-  
-  print(posterior_summary)
-  
-  # Trace plots (wrapped: a too-small graphics device should not abort a
-  # script that has already produced valid posterior chains)
-  tryCatch({
-  
-    old_par <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
-  
-    plot(gibbs_result$beta,   type = "l", main = expression(beta),
-         xlab = "Iteration (post burn-in)", ylab = "")
-    plot(gibbs_result$mu,     type = "l", main = expression(mu),
-         xlab = "Iteration (post burn-in)", ylab = "")
-    plot(gibbs_result$phi,    type = "l", main = expression(phi),
-         xlab = "Iteration (post burn-in)", ylab = "")
-    plot(gibbs_result$sigma2, type = "l", main = expression(sigma^2),
-         xlab = "Iteration (post burn-in)", ylab = "")
-  
-    par(old_par)
-  
-    # Posterior mean latent log-volatility path
-    h_post_mean <- colMeans(gibbs_result$h)
-  
-    plot(
-      h_post_mean,
-      type = "l",
-      main = "Posterior Mean Latent Log-Volatility",
-      xlab = "Month",
-      ylab = expression(h[t])
-    )
-  
-  }, error = function(e){
-    message("[18] Skipping diagnostic plots (graphics device issue): ",
-            conditionMessage(e))
-  })
 
+  chain_results       <- final_fit$chain_results
+  posterior_draws     <- final_fit$posterior_draws
+  pooled_summary      <- final_fit$posterior_summary
+  acceptance_summary  <- final_fit$acceptance_summary
+  latent_state_summary <- final_fit$latent_summary
 }

@@ -5,7 +5,7 @@
 # linearising the SV-in-Mean observation equation via the 30-component
 # non-central mixture (Hiraki et al., 2024; Omori et al., 2007).
 #
-# The FFBS draw of h in 13_FFBS.R is EXACT for the mixture-linearised model,
+# The FFBS draw of h in 13_FFBS.R is EXACT for the mixture-linearized model,
 # but only APPROXIMATE for the true SV-in-Mean model, because the mixture
 # itself only approximates log[noncentral chi-squared_1(beta^2)]. Both papers
 # correct for this with an additional accept/reject (reweighting) step that
@@ -23,7 +23,7 @@
 #
 # The Jacobian of y* = log(y^2) with respect to y depends only on the FIXED,
 # observed data y_t (never on h), so it appears identically in numerator and
-# denominator and cancels exactly from this ratio -- it does not need to be
+# denominator and cancels exactly from this ratio,it does not need to be
 # computed here.
 #
 # Usage within one Gibbs sweep:

@@ -1,9 +1,10 @@
+
 # R session / workspace files
 .Rhistory
 .RData
 .Rproj.user/
 
-# renv (keep renv.lock and activate.R, ignore local library/cache)
+# renv: retain lockfile and activation infrastructure
 renv/library/
 renv/local/
 renv/cellar/
@@ -19,8 +20,16 @@ renv/staging/
 .DS_Store
 Thumbs.db
 
-# Large or regenerable outputs (uncomment if you don't want these tracked)
-# figures/*.png
-# figures/*.pdf
-# output/
-# results/
+# Private thesis application
+app/
+app_hex.txt
+
+# Temporary root-level artifacts
+/nul
+/18c_gibbs_sampler_slice.R
+
+# Smoke-test outputs (retain locally)
+output/sensitivity_analysis_smoke/
+
+# Archived intermediate results
+results_unscaled_2026-08-08/

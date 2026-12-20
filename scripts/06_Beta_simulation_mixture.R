@@ -1,7 +1,7 @@
 #==============================================================================
 # COMPONENT: scripts/06_plot_mixture.R
 # PURPOSE: 3-Panel Comparative Grid for Varying Beta Parameters
-# APPLICATION: Structural Break Sensitivity Mapping 
+# APPLICATION: Structural Break Sensitivity Mapping
 #==============================================================================
 
 library(here)
@@ -23,38 +23,38 @@ par(mfrow = c(1, 3), mar = c(5, 5, 4, 1) + 0.1)
 for (v in 1:length(beta_values)) {
   current_b <- beta_values[v]
   mix_out   <- recalculate_mixture_weights(current_beta = current_b)
-  
+
   # Initialize the aggregated density accumulator
   total_density <- numeric(length(x_grid))
-  
+
   # Setup the individual panel canvas
-  plot(NULL, NULL, 
-       xlim = c(-16, 4), 
+  plot(NULL, NULL,
+       xlim = c(-16, 4),
        ylim = c(0, 0.42),
-       main = paste("Regime: Beta =", current_b),
-       xlab = "Measurement Noise State", 
-       ylab = if(v == 1) "Density Space" else "", # Y-label only on the first frame
+       main = paste("Scenario: Beta =", current_b),
+       xlab = "Transformed Disturbance, u",
+       ylab = if(v == 1) "Probability Density" else "", # Y-label only on the first frame
        panel.first = grid(col = "gray95", lty = "solid"))
-  
+
   # Draw all 30 inner layers
   for (k in 1:30) {
     k_density <- mix_out$prob[k] * dnorm(x_grid, mean = mix_out$mean[k], sd = sqrt(mix_out$var[k]))
     total_density <- total_density + k_density
-    
+
     # Trace background normal layers as light transparent gray curves
     lines(x_grid, k_density, col = rgb(0.6, 0.6, 0.6, alpha = 0.2), lty = "dashed")
   }
-  
+
   # Overlay the combined structural envelope
   lines(x_grid, total_density, col = plot_colors[v], lwd = 2.5)
-  
+
   # Structural annotations for interpretation
   if (current_b == 0.0) {
-    text(-14, 0.35, "Symmetric\nLog-Chisq\nBaseline", col = "royalblue4", font = 2, pos = 4, size = 0.9)
+    text(-14, 0.35, "Central\nLog-Chisq\nBaseline", col = "royalblue4", font = 2, pos = 4, size = 0.9)
   } else if (current_b == 0.4) {
-    text(-14, 0.35, "Perturbed\nSkewness\nActive", col = "forestgreen", font = 2, pos = 4, size = 0.9)
+    text(-14, 0.35, "Moderate\nNon-Centrality\nActive", col = "forestgreen", font = 2, pos = 4, size = 0.9)
   } else if (current_b == 0.8) {
-    text(-14, 0.35, "Severe\nLeft-Tail Shift\n(Crisis Mode)", col = "firebrick4", font = 2, pos = 4, size = 0.9)
+    text(-14, 0.35, "Higher\nNon-Centrality\n(High Risk)", col = "firebrick4", font = 2, pos = 4, size = 0.9)
   }
 }
 

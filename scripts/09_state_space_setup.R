@@ -2,10 +2,6 @@
 # Purpose:
 # Construct the Linear Gaussian State Space Representation
 # after the 30-component mixture approximation.
-#
-# Reference:
-# Hiraki et al. (Journal of Econometrics)
-# Equations (11) and (12)
 #==============================================================================
 
 cat("\n")
@@ -57,7 +53,6 @@ current_sigma <- 0.20
 # Initial state distribution
 #
 # h1 ~ N(mu, sigma²/(1-phi²))
-# Equation (12)
 #------------------------------------------------------------------------------
 
 initial_mean <- current_mu
@@ -70,15 +65,13 @@ initial_variance <-
 # Transition Equation
 #
 # h(t+1) = mu(1-phi) + phi*h(t) + sigma*eta(t)
-#
-# Equation (12)
 #------------------------------------------------------------------------------
 
 transition_mean <- function(h){
-  
+
   current_mu*(1-current_phi) +
     current_phi*h
-  
+
 }
 
 transition_variance <- current_sigma^2
@@ -88,8 +81,6 @@ transition_variance <- current_sigma^2
 #
 # y* = m_tilde + h + error
 #
-# Equation (11)
-#
 # Mean:
 #     m_tilde + h
 #
@@ -98,15 +89,15 @@ transition_variance <- current_sigma^2
 #------------------------------------------------------------------------------
 
 observation_mean <- function(h, m_tilde){
-  
+
   m_tilde + h
-  
+
 }
 
 observation_variance <- function(v2){
-  
+
   v2
-  
+
 }
 
 #------------------------------------------------------------------------------
@@ -114,19 +105,19 @@ observation_variance <- function(v2){
 #------------------------------------------------------------------------------
 
 state_space <- list(
-  
+
   observation_mean      = observation_mean,
-  
+
   observation_variance  = observation_variance,
-  
+
   transition_mean       = transition_mean,
-  
+
   transition_variance   = transition_variance,
-  
+
   initial_mean          = initial_mean,
-  
+
   initial_variance      = initial_variance
-  
+
 )
 
 #------------------------------------------------------------------------------

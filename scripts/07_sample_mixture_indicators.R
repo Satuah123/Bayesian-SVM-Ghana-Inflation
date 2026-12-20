@@ -1,26 +1,21 @@
 #==============================================================================
-# COMPONENT: scripts/08_sample_mixture_indicators.R
+# COMPONENT: scripts/07_sample_mixture_indicators.R
 # PURPOSE:
 # Gibbs update of the mixture-component indicators s_t for the Bayesian
 # SV-in-Mean model, using the non-central chi-squared mixture approximation
-# of Hiraki, Chib and Omori (2024).
-#
+# Hiraki, Chib and Omori (2026).
 # Observation Equation (SV-in-Mean):
-#   y_t = beta * exp(h_t/2) + exp(h_t/2) * eta_t,   eta_t ~ N(0,1)
-#
-# Since y_t * exp(-h_t/2) = beta + eta_t ~ N(beta, 1), it follows that
-#   y_t^2 * exp(-h_t) = (beta + eta_t)^2 ~ noncentral chi-squared_1(lambda = beta^2)
-#
+# y_t = beta * exp(h_t/2) + exp(h_t/2) *   epsilon_t,,     epsilon_t, ~ N(0,1)
+# Since y_t * exp(-h_t/2) = beta +   epsilon_t, ~ N(beta, 1), it follows that
+# y_t^2 * exp(-h_t) = (beta +   epsilon_t,)^2 ~ noncentral chi-squared_1(lambda = beta^2)
 # y_star = log(y_t^2) is therefore fixed (computed once in 03_transform_data.R)
 # and must NOT be re-demeaned by beta here. All dependence on beta enters
-# through the 30-component mixture (mean/var/weight), which approximates
-# log[noncentral chi-squared_1(beta^2)] via recalculate_mixture_weights()
-# in 05_mixture_weights.R (Hiraki et al., Equation 10):
-#
-#   y*_t = m_tilde(s_t) + h_t + v(s_t) * z_t      (Hiraki et al., Equation 11)
+# through the mixtures probabilities, are functions of lambda = (beta^2)]
+# means and variances do not change with beta
+#  y*_t = m_tilde(s_t) + h_t + v(s_t) * z_t
 #==============================================================================
 
-cat("\n--- Loading Component 08: Mixture Indicator Sampler ---\n")
+cat("\n--- Loading Component 07: Mixture Indicator Sampler ---\n")
 
 library(here)
 
@@ -28,10 +23,12 @@ source(here("scripts", "05_mixture_weights.R"))
 
 #==============================================================================
 # Function: calculate_mixture_probabilities
-#
 # Posterior probability that observation t belongs to each of the 30
 # mixture components, given the current latent volatility path h and the
-# beta-dependent mixture (mean/var/weight) supplied in mixture_result.
+# Posterior probability that observation t belongs to each of the 30
+# mixture components, conditional on the current latent-volatility path.
+# The component weights depend on beta, whereas the catalogue of shifted
+# component means and variances remains fixed.
 #==============================================================================
 
 calculate_mixture_probabilities <- function(
@@ -47,8 +44,21 @@ calculate_mixture_probabilities <- function(
   T_months <- length(y_star)
   K_comps  <- length(mixture_result$prob)
 
+  stopifnot(
+    length(h) == T_months,
+    length(mixture_result$mean) == K_comps,
+    length(mixture_result$var) == K_comps,
+    all(is.finite(y_star)),
+    all(is.finite(h)),
+    all(is.finite(mixture_result$mean)),
+    all(is.finite(mixture_result$var)),
+    all(mixture_result$var > 0),
+    all(mixture_result$prob >= 0),
+    abs(sum(mixture_result$prob) - 1) < 1e-10
+  )
+
   #---------------------------------------------------------------------------
-  # Residual: y*_t - h_t  ~  sum_k prob_k * N(m_tilde_k, v2_k)   (Eq. 11)
+  # Residual: y*_t - h_t  ~  sum_k prob_k * N(m_tilde_k, v2_k)
   #---------------------------------------------------------------------------
 
   residual <- y_star - h
@@ -119,11 +129,12 @@ calculate_mixture_probabilities <- function(
 
   weights <- exp(log_weights_stable)
 
-  component_prob <-
-    weights /
-    rowSums(weights)
+  weight_sum <- pmax(rowSums(weights), 1e-300)
 
-  component_prob
+  component_prob <- weights / weight_sum
+
+
+  return(component_prob)
 
 }
 
@@ -134,22 +145,36 @@ calculate_mixture_probabilities <- function(
 # component_prob (inverse-CDF method).
 #==============================================================================
 
-sample_mixture_states <- function(component_prob){
+sample_mixture_states <- function(component_prob) {
 
   T_months <- nrow(component_prob)
+  K_comps  <- ncol(component_prob)
 
   cumulative_prob <- t(
     apply(component_prob, 1, cumsum)
   )
 
+  # Protect against small floating-point errors
+  cumulative_prob[, K_comps] <- 1
+
+  uniform_draws <- runif(T_months)
+
   sampled_states <-
     rowSums(
       cumulative_prob <
-        runif(T_months)
+        matrix(
+          uniform_draws,
+          nrow = T_months,
+          ncol = K_comps
+        )
     ) + 1L
 
-  as.integer(sampled_states)
+  stopifnot(
+    all(sampled_states >= 1L),
+    all(sampled_states <= K_comps)
+  )
 
+  as.integer(sampled_states)
 }
 
 #==============================================================================
@@ -183,42 +208,43 @@ sample_mixture_indicators <- function(
 
 }
 
-cat("Component 08 loaded successfully.\n")
+cat("Component 07 loaded successfully.\n")
 
 
 #==============================================================================
 # TEST THE COMPONENT
 #==============================================================================
 
-cat("\nTesting mixture indicator sampler...\n")
+if (
+  exists("RUN_COMPONENT_TESTS", inherits = TRUE) &&
+  isTRUE(RUN_COMPONENT_TESTS)
+) {
 
-# Self-contained placeholder path for h; the real Gibbs sampler will pass
-# the FFBS draw instead. Defined locally so this script does not depend on
-# a variable created outside the pipeline.
-h_test_08 <- rep(0, length(y_star))
+  cat("\nTesting mixture indicator sampler...\n")
 
-indicator_draw <- sample_mixture_indicators(
-  y_star       = y_star,
-  h            = h_test_08,
-  current_beta = 0.99
-)
+  h_test_07 <- rep(0, length(y_star))
 
-cat("=========================================\n")
-cat(" MIXTURE INDICATOR SAMPLER TEST\n")
-cat("=========================================\n")
+  indicator_draw <- sample_mixture_indicators(
+    y_star       = y_star,
+    h            = h_test_07,
+    current_beta = 0.99
+  )
 
-cat("Observations        :", length(indicator_draw$indicators), "\n")
+  probability_error <-
+    max(abs(rowSums(indicator_draw$probabilities) - 1))
 
-cat(
-  "Probability sums   :",
-  head(rowSums(indicator_draw$probabilities)),
-  "\n"
-)
-
-cat(
-  "First 10 indicators:",
-  head(indicator_draw$indicators, 10),
-  "\n"
-)
-
-cat("=========================================\n")
+  cat("=========================================\n")
+  cat(" MIXTURE INDICATOR SAMPLER TEST\n")
+  cat("=========================================\n")
+  cat("Observations             :",
+      length(indicator_draw$indicators), "\n")
+  cat("Maximum probability error:",
+      probability_error, "\n")
+  cat("First 10 indicators      :",
+      head(indicator_draw$indicators, 10), "\n")
+  cat("Minimum indicator        :",
+      min(indicator_draw$indicators), "\n")
+  cat("Maximum indicator        :",
+      max(indicator_draw$indicators), "\n")
+  cat("=========================================\n")
+}

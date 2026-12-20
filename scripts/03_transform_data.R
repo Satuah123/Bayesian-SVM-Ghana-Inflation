@@ -8,22 +8,18 @@
   source(here("scripts", "01_load_data.R"))
 
 
-
 # Original inflation series
 y_raw <- cpi$Inflation
-
 
 
 # Protect against zero inflation
 epsilon <- 1e-6
 
 
-
 # Log squared transformation
 y_star <- log(
   y_raw^2 + epsilon
 )
-
 
 
 # Store transformed data

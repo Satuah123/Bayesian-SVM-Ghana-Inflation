@@ -32,8 +32,8 @@ chain_configs <- list(
 
 n_chains <- length(chain_configs)
 
-n_iter  <- 21000
-burn_in <- 5000
+n_iter  <- 50000
+burn_in <- 10000
 thin_h  <- 100
 
 #==============================================================================
@@ -139,12 +139,19 @@ cat("GEWEKE DIAGNOSTIC (z-score, first 10% vs. last 50%)\n")
 cat("=====================================================\n")
 
 geweke_table <- do.call(rbind, lapply(names(param_chains), function(p){
-  z_per_chain <- sapply(param_chains[[p]], function(ch) geweke.diag(ch)$z)
+  z_per_chain <- sapply(
+    param_chains[[p]],
+    function(ch) geweke.diag(
+      ch,
+      frac1 = 0.10,
+      frac2 = 0.50
+    )$z
+  )
   data.frame(
     Parameter  = p,
     Chain      = seq_len(n_chains),
     Geweke_z   = z_per_chain,
-    Flag       = ifelse(abs(z_per_chain) > 1.96, "*** |z| > 1.96 ***", "")
+    Flag = ifelse(abs(z_per_chain) > 1.96, "Review", "No flag")
   )
 }))
 
@@ -179,31 +186,93 @@ print(pooled_summary, row.names = FALSE)
 
 tryCatch({
 
-  old_par <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
+  old_par <- par(
+    mfrow = c(2, 2),
+    mar = c(4, 4, 2, 1),
+    cex.main = 1.0,
+    cex.lab = 0.80,
+    cex.axis = 0.70
+  )
 
   chain_colors <- c("black", "red3", "forestgreen", "blue3")
 
   for(p in c("beta", "mu", "phi", "sigma2")){
 
-    ylim_range <- range(sapply(chain_results, function(res) res[[p]]))
+    ylim_range <- range(
+      sapply(chain_results, function(res) res[[p]])
+    )
 
     plot(
-      chain_results[[1]][[p]], type = "l", col = chain_colors[1],
-      main = p, xlab = "Iteration (post burn-in)", ylab = "",
-      ylim = ylim_range
+      chain_results[[1]][[p]],
+      type = "l",
+      col = chain_colors[1],
+      lwd = 0.8,
+      main = p,
+      xlab = "Retained draws",
+      ylab = "",
+      ylim = ylim_range,
+      col.axis = "grey50",
+      col.lab = "grey40"
     )
 
     for(k in 2:n_chains){
-      lines(chain_results[[k]][[p]], col = chain_colors[k])
+      lines(
+        chain_results[[k]][[p]],
+        col = chain_colors[k],
+        lwd = 0.8
+      )
     }
+
+    legend(
+      "topright",
+      legend = paste("Chain", seq_len(n_chains)),
+      col = chain_colors,
+      lty = 1,
+      lwd = 0.8,
+      cex = 0.60,
+      text.col = "grey50",
+      bty = "n"
+    )
 
   }
 
   par(old_par)
 
 }, error = function(e){
-  message("[19] Skipping overlay trace plots (graphics device issue): ",
-          conditionMessage(e))
+
+  message(
+    "[19] Skipping overlay trace plots (graphics device issue): ",
+    conditionMessage(e)
+  )
+
 })
+
+estimation_settings <- list(
+  n_chains = n_chains,
+  n_iter = n_iter,
+  burn_in = burn_in,
+  thin_h = thin_h,
+  chain_configs = chain_configs
+)
+
+saveRDS(
+  estimation_settings,
+  here("results", "estimation_settings.rds")
+)
+#==============================================================================
+# PERSIST OUTPUT
+#==============================================================================
+
+dir.create(here("results"), showWarnings = FALSE, recursive = TRUE)
+
+saveRDS(chain_results,  here("results", "chain_results.rds"))
+saveRDS(param_chains,   here("results", "param_chains.rds"))
+saveRDS(rhat_table,     here("results", "rhat_table.rds"))
+saveRDS(ess_table,      here("results", "ess_table.rds"))
+saveRDS(geweke_table,   here("results", "geweke_table.rds"))
+saveRDS(pooled,         here("results", "pooled.rds"))
+saveRDS(pooled_summary, here("results", "pooled_summary.rds"))
+
+cat("\nSaved chain_results, param_chains, and diagnostic tables to results/\n")
 
 cat("\nConvergence diagnostics complete.\n")

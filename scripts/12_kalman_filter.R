@@ -2,7 +2,7 @@
 # COMPONENT: scripts/12_kalman_filter.R
 #
 # PURPOSE:
-# Kalman Filter for the Hiraki et al. (2024) SV-in-Mean model, operating on
+# Kalman Filter for the SV-in-Mean model, operating on
 # the non-central chi-squared mixture (see 05_mixture_weights.R and
 # 08_sample_mixture_indicators.R).
 #
@@ -10,7 +10,7 @@
 #   y_t = beta*exp(h_t/2) + exp(h_t/2)*epsilon_t
 #
 # As established in 08_sample_mixture_indicators.R, y_star = log(y_t^2) is
-# FIXED (independent of beta and h) and must not be re-demeaned by beta here.
+# FIXED (independent of beta and h) and should not be re-demeaned by beta here.
 # All beta-dependence enters through the 30-component mixture
 # (m_tilde(s_t), v(s_t)), which approximates log[noncentral chi-squared_1(beta^2)].
 #==============================================================================
@@ -19,8 +19,8 @@ library(here)
 
 source(here("scripts","03_transform_data.R"))
 source(here("scripts","05_mixture_weights.R"))
-source(here("scripts","08_sample_mixture_indicators.R"))
-source(here("scripts","10_state_space_setup.R"))
+source(here("scripts","07_sample_mixture_indicators.R"))
+source(here("scripts","09_state_space_setup.R"))
 
 
 run_kalman_filter <- function(
@@ -45,7 +45,7 @@ run_kalman_filter <- function(
   T_months <- length(y_star)
 
   # Beta-dependent 30-component mixture approximation of
-  # log[noncentral chi-squared_1(beta^2)]  (Hiraki et al., Eq. 10)
+  # log[noncentral chi-squared_1(beta^2)]
   mixture_result <- recalculate_mixture_weights(current_beta)
 
   component_prob <- calculate_mixture_probabilities(
@@ -57,7 +57,7 @@ run_kalman_filter <- function(
   mixture_indicators <- sample_mixture_states(component_prob)
 
   # Demean by the SELECTED mixture component only -- y_star itself is
-  # never adjusted by beta (Hiraki et al., Eq. 11)
+  # never adjusted by beta
   y_star_star <- y_star - mixture_result$mean[mixture_indicators]
   v2          <- mixture_result$var[mixture_indicators]
 
