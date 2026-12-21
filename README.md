@@ -34,44 +34,43 @@ The analysis is intended to complement existing research on Ghanaian inflation v
 
 The model is specified as
 
-\[
+$$
 y_t = \beta \exp(h_t/2) + \exp(h_t/2)\varepsilon_t,
-\]
+$$
 
 where
 
-\[
+$$
 \varepsilon_t \sim N(0,1),
-\]
+$$
 
 and the latent log-volatility process follows
 
-\[
+$$
 h_{t+1} = \mu + \phi(h_t-\mu)+\eta_t,
-\]
+$$
 
 with
 
-\[
+$$
 \eta_t \sim N(0,\sigma^2).
-\]
+$$
 
 The initial state follows the stationary distribution
 
-\[
+$$
 h_1 \sim N\left(\mu,\frac{\sigma^2}{1-\phi^2}\right),
 \qquad |\phi|<1.
-\]
+$$
 
 The model parameters are:
 
-- \(\beta\): Measures the conditional association between inflation uncertainty and mean inflation.
-- \(\mu\): Represents the long-run level of the latent log-volatility process.
-- \(\phi\): Measures the persistence of the latent volatility process.
-- \(\sigma^2\): Represents the innovation variance of the latent volatility process.
+- $\beta$: Measures the conditional association between inflation uncertainty and mean inflation.
+- $\mu$: Represents the long-run level of the latent log-volatility process.
+- $\phi$: Measures the persistence of the latent volatility process.
+- $\sigma^2$: Represents the innovation variance of the latent volatility process.
 
-The quantity \(\exp(h_t/2)\) is the latent conditional standard deviation of inflation and serves as the model-based measure of inflation uncertainty. The coefficient \(\beta\) captures a conditional association, not a causal effect.
-
+The quantity $\exp(h_t/2)$ is the latent conditional standard deviation of inflation and serves as the model-based measure of inflation uncertainty. The coefficient $\beta$ captures a conditional association, not a causal effect.
 ## Data
 
 The analysis uses monthly Ghanaian inflation data covering February 2010 to March 2026, giving a total of 194 observations.
