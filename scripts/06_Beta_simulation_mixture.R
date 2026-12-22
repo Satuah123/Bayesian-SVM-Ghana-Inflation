@@ -50,11 +50,11 @@ for (v in 1:length(beta_values)) {
 
   # Structural annotations for interpretation
   if (current_b == 0.0) {
-    text(-14, 0.35, "Central\nLog-Chisq\nBaseline", col = "royalblue4", font = 2, pos = 4, size = 0.9)
+    text(-14, 0.35, "Central\nLog-Chisq\nBaseline", col = "royalblue4", font = 2, pos = 4, cex = 0.9)
   } else if (current_b == 0.4) {
-    text(-14, 0.35, "Moderate\nNon-Centrality\nActive", col = "forestgreen", font = 2, pos = 4, size = 0.9)
+    text(-14, 0.35, "Moderate\nNon-Centrality\nActive", col = "forestgreen", font = 2, pos = 4, cex = 0.9)
   } else if (current_b == 0.8) {
-    text(-14, 0.35, "Higher\nNon-Centrality\n(High Risk)", col = "firebrick4", font = 2, pos = 4, size = 0.9)
+    text(-14, 0.35, "Higher\nNon-Centrality\n(High Risk)", col = "firebrick4", font = 2, pos = 4, cex = 0.9)
   }
 }
 
