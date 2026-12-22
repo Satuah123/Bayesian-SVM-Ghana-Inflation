@@ -33,3 +33,8 @@ output/sensitivity_analysis_smoke/
 
 # Archived intermediate results
 results_unscaled_2026-08-08/
+
+# Generated analysis outputs (retain locally, exclude from Git)
+/Rplots.pdf
+/output/
+/results/

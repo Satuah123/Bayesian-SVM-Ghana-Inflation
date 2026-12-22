@@ -1,13 +1,29 @@
+
 #==============================================================================
 # COMPONENT: scripts/27_autocorrelation_ess.R
 # PURPOSE:
-# Calculate autocorrelation and effective sample sizes for four MCMC chains
+# Calculate autocorrelation and effective sample sizes for four MCMC chains.
 #==============================================================================
 
 library(posterior)
+library(here)
 
-if (!exists("chain_results")) {
-  stop("The object 'chain_results' is not available.")
+cat("\n--- Calculating autocorrelation and effective sample sizes ---\n")
+
+#==============================================================================
+# Load final four-chain MCMC results
+#==============================================================================
+
+chain_results <- readRDS(
+  here("results", "chain_results.rds")
+)
+
+#==============================================================================
+# Validate MCMC chains
+#==============================================================================
+
+if (!is.list(chain_results) || length(chain_results) != 4L) {
+  stop("Exactly four MCMC chains were expected.")
 }
 
 parameter_names <- c(
@@ -17,7 +33,50 @@ parameter_names <- c(
   "sigma2"
 )
 
+for (chain_number in seq_along(chain_results)) {
+
+  missing_parameters <- setdiff(
+    parameter_names,
+    names(chain_results[[chain_number]])
+  )
+
+  if (length(missing_parameters) > 0L) {
+    stop(
+      paste(
+        "Missing parameters in chain",
+        chain_number,
+        ":",
+        paste(missing_parameters, collapse = ", ")
+      )
+    )
+  }
+
+  for (parameter_name in parameter_names) {
+
+    parameter_draws <- chain_results[[chain_number]][[parameter_name]]
+
+    if (
+      !is.numeric(parameter_draws) ||
+      length(parameter_draws) == 0L ||
+      any(!is.finite(parameter_draws))
+    ) {
+      stop(
+        paste(
+          "Invalid posterior draws for",
+          parameter_name,
+          "in chain",
+          chain_number
+        )
+      )
+    }
+  }
+}
+
 n_chains <- length(chain_results)
+
+#==============================================================================
+# Check retained draw lengths
+#==============================================================================
 
 draw_lengths <- sapply(
   chain_results,
@@ -30,6 +89,28 @@ if (length(unique(draw_lengths)) != 1L) {
 
 n_draws <- draw_lengths[1]
 
+for (chain_number in seq_len(n_chains)) {
+
+  parameter_lengths <- sapply(
+    parameter_names,
+    function(parameter_name) {
+      length(chain_results[[chain_number]][[parameter_name]])
+    }
+  )
+
+  if (any(parameter_lengths != n_draws)) {
+    stop(
+      paste(
+        "Inconsistent parameter draw lengths in chain",
+        chain_number
+      )
+    )
+  }
+}
+
+cat("\nNumber of chains:", n_chains, "\n")
+cat("Retained draws per chain:", n_draws, "\n")
+cat("Total retained draws:", n_draws * n_chains, "\n")
 
 #==============================================================================
 # Construct posterior draws array
@@ -58,16 +139,17 @@ for (chain_number in seq_len(n_chains)) {
       ,
       chain_number,
       parameter_name
-    ] <-
+    ] <- as.numeric(
       chain_results[[chain_number]][[parameter_name]]
-
+    )
   }
-
 }
 
-posterior_draws <-
-  posterior::as_draws_array(draw_array)
+if (any(!is.finite(draw_array))) {
+  stop("The posterior draws array contains non-finite values.")
+}
 
+posterior_draws <- posterior::as_draws_array(draw_array)
 
 #==============================================================================
 # R-hat and effective sample sizes
@@ -99,7 +181,6 @@ print(
   row.names = FALSE
 )
 
-
 #==============================================================================
 # Autocorrelation by parameter and chain
 #==============================================================================
@@ -107,28 +188,22 @@ print(
 maximum_lag <- 50L
 
 acf_results <- do.call(
-
   rbind,
-
   lapply(parameter_names, function(parameter_name) {
 
     do.call(
-
       rbind,
-
       lapply(seq_len(n_chains), function(chain_number) {
 
         parameter_draws <-
           chain_results[[chain_number]][[parameter_name]]
 
         acf_values <- as.numeric(
-
           stats::acf(
             parameter_draws,
             lag.max = maximum_lag,
             plot = FALSE
           )$acf
-
         )
 
         data.frame(
@@ -137,15 +212,10 @@ acf_results <- do.call(
           Lag = 0:maximum_lag,
           Autocorrelation = acf_values
         )
-
       })
-
     )
-
   })
-
 )
-
 
 #==============================================================================
 # Report selected autocorrelation lags
@@ -174,3 +244,11 @@ print(
   acf_summary,
   row.names = FALSE
 )
+
+#==============================================================================
+# End of analysis
+#==============================================================================
+
+cat("\n=========================================\n")
+cat(" AUTOCORRELATION AND ESS ANALYSIS COMPLETE\n")
+cat("=========================================\n")

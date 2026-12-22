@@ -4,7 +4,13 @@
 
 library(posterior)
 library(here)
+#------------------------------------------------------------------------------
+# Load final MCMC results
+#------------------------------------------------------------------------------
 
+chain_results <- readRDS(
+  here("results", "chain_results.rds")
+)
 parameters <- c(
   "beta",
   "mu",
@@ -113,7 +119,11 @@ print(
 #------------------------------------------------------------------------------
 # Save the results
 #------------------------------------------------------------------------------
-
+dir.create(
+  here("output"),
+  recursive = TRUE,
+  showWarnings = FALSE
+)
 write.csv(
 
   mcse_results,

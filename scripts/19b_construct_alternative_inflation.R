@@ -6,8 +6,9 @@
 
 library(readr)
 library(dplyr)
+library(here)
 
-project_dir <- "C:/Bayesian_SVM_Project"
+project_dir <- here::here()
 
 # Load the original CPI data
 cpi_raw <- read_csv(

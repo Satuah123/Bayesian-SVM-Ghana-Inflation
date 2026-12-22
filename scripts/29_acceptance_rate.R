@@ -2,6 +2,41 @@
 # ACCEPTANCE-RATE SUMMARY
 #==============================================================================
 
+library(here)
+
+chain_results <- readRDS(
+  here("results", "chain_results.rds")
+)
+
+required_fields <- c(
+  "beta_acceptance_rate",
+  "correction_acceptance_rate"
+)
+
+for (i in seq_along(chain_results)) {
+  if (!all(required_fields %in% names(chain_results[[i]]))) {
+    stop(paste("Missing acceptance-rate fields in chain", i))
+  }
+}#==============================================================================
+# ACCEPTANCE-RATE SUMMARY
+#==============================================================================
+
+library(here)
+
+chain_results <- readRDS(
+  here("results", "chain_results.rds")
+)
+
+required_fields <- c(
+  "beta_acceptance_rate",
+  "correction_acceptance_rate"
+)
+
+for (i in seq_along(chain_results)) {
+  if (!all(required_fields %in% names(chain_results[[i]]))) {
+    stop(paste("Missing acceptance-rate fields in chain", i))
+  }
+}
 beta_acceptance <- 100 * sapply(
   chain_results,
   function(current_chain) {

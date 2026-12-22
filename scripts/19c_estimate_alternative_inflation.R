@@ -5,11 +5,13 @@
 #          ordinary month-on-month percentage inflation.
 # ============================================================
 
+library(here)
+
+source(here("scripts", "18_gibbs_sampler.R"))
+
 # ------------------------------------------------------------
 # 1. LOAD ALTERNATIVE INFLATION DATA
 # ------------------------------------------------------------
-
-library(here)
 
 alternative_cpi <- readRDS(
   here(

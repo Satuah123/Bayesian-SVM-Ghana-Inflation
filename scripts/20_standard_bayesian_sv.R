@@ -1615,8 +1615,6 @@ tryCatch({
   )
 
 
-  par(old_par)
-
 
  error = function(e){
 

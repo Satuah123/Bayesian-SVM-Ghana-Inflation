@@ -254,7 +254,7 @@ estimation_settings <- list(
   thin_h = thin_h,
   chain_configs = chain_configs
 )
-
+dir.create(here("results"), showWarnings = FALSE, recursive = TRUE)
 saveRDS(
   estimation_settings,
   here("results", "estimation_settings.rds")

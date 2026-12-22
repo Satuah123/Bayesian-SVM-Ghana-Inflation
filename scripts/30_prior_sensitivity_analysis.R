@@ -543,8 +543,7 @@ library(ggplot2)
 # Locate the baseline posterior results.
 # Search the project directory recursively.
 
-project_root <- "C:/Bayesian_SVM_Project"
-
+project_root <- here::here()
 baseline_candidates <- list.files(
   path = project_root,
   pattern = "^chain_results\\.rds$",
